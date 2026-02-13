@@ -1,11 +1,11 @@
 # chaos-engineering-toolkit
 
 
-## Chaos Lab Toolkit — Purpose Brief
+## Chaos Engineering Toolkit — Purpose Brief
 
 ### Overview
 
-The **Chaos Lab Toolkit** is a self-contained resilience engineering platform designed to simulate real-world system failures in a safe, controlled environment. It enables engineering, SRE, platform, and DevOps teams to test how applications behave under stress, dependency failure, infrastructure degradation, and database outages — without risking production systems.
+The **Chaos Engineering Toolkit** is a self-contained resilience engineering platform designed to simulate real-world system failures in a safe, controlled environment. It enables engineering, SRE, platform, and DevOps teams to test how applications behave under stress, dependency failure, infrastructure degradation, and database outages — without risking production systems.
 
 ---
 
