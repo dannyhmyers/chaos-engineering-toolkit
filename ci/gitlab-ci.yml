@@ -1,0 +1,35 @@
+stages: [lint, build, test]
+
+variables:
+  DOCKER_BUILDKIT: "1"
+
+lint:
+  stage: lint
+  image: python:3.11-slim
+  script:
+    - pip install ruff pyyaml requests
+    - ruff check services chaos gameday || true
+
+build:
+  stage: build
+  image: docker:27
+  services:
+    - docker:27-dind
+  script:
+    - docker build -t chaos/orders-api:ci ./services/orders-api
+    - docker build -t chaos/inventory-api:ci ./services/inventory-api
+    - docker compose config >/dev/null
+
+integration:
+  stage: test
+  image: docker:27
+  services:
+    - docker:27-dind
+  script:
+    - docker compose up -d --build
+    - |
+      for i in $(seq 1 30); do
+        wget -qO- http://localhost:8080/healthz && break || sleep 2
+      done
+    - wget -qO- http://localhost:8080/metrics >/dev/null
+    - docker compose down -v

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>NovaTrade — Admin Console</title>
+  <style>
+    :root{--bg:#0b1020;--card:#121a33;--muted:#9fb0ff;--txt:#e7ecff;--good:#25d49a;--bad:#ff5b7a;--warn:#f7c948;}
+    body{ margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif; background:linear-gradient(180deg,#070b16,#0b1020); color:var(--txt); }
+    header{ padding:18px 22px; border-bottom:1px solid rgba(255,255,255,.06); display:flex; justify-content:space-between; align-items:center;}
+    h1{ margin:0; font-size:18px;}
+    main{ padding:18px 22px; max-width:1100px; margin:0 auto;}
+    .grid{ display:grid; grid-template-columns: 1fr 1fr; gap:16px;}
+    .card{ background:rgba(18,26,51,.9); border:1px solid rgba(255,255,255,.08); border-radius:16px; padding:14px; box-shadow:0 10px 30px rgba(0,0,0,.25);}
+    .card h2{ margin:0 0 10px 0; font-size:13px; color:var(--muted); font-weight:600;}
+    button{ background:#1c2750; border:1px solid rgba(255,255,255,.12); color:var(--txt); padding:10px 12px; border-radius:12px; cursor:pointer; font-weight:700; margin:6px 6px 0 0;}
+    button.good{ background:rgba(37,212,154,.12); border-color:rgba(37,212,154,.35);}
+    button.bad{ background:rgba(255,91,122,.12); border-color:rgba(255,91,122,.35);}
+    select,input{ background:#0c1430; border:1px solid rgba(255,255,255,.14); color:var(--txt); padding:10px; border-radius:12px; }
+    pre{ white-space:pre-wrap; background:#0c1430; border:1px solid rgba(255,255,255,.12); padding:10px; border-radius:12px; font-size:12px; }
+    .row{ display:flex; gap:10px; flex-wrap:wrap; align-items:center;}
+    .pill{ padding:6px 10px; border:1px solid rgba(255,255,255,.12); border-radius:999px; font-size:12px; color:var(--muted); }
+    a{ color:var(--muted); text-decoration:none; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>NovaTrade <span class="pill">Admin Console</span></h1>
+  <div class="row">
+    <a class="pill" href="http://localhost:8086" target="_blank">Trading UI</a>
+    <a class="pill" href="http://localhost:3000" target="_blank">Grafana</a>
+  </div>
+</header>
+
+<main>
+  <div class="grid">
+    <div class="card">
+      <h2>Stack Operations</h2>
+      <button class="good" id="stackUp">Start Stack</button>
+      <button id="stackPs">Status</button>
+      <button class="bad" id="stackDown">Stop Stack</button>
+      <button id="cleanAll">Clean All</button>
+      <pre id="stackOut">—</pre>
+    </div>
+
+    <div class="card">
+      <h2>Chaos Experiments</h2>
+      <div class="row" style="margin-bottom:10px;">
+        <span class="pill">Experiment</span>
+        <select id="expSel"></select>
+        <span class="pill">Duration (s)</span>
+        <input id="dur" type="number" value="30" min="1" />
+      </div>
+      <div class="row">
+        <button class="good" id="runExp">Run</button>
+        <button class="bad" id="stopExp">Stop</button>
+        <button id="listExp">Refresh List</button>
+      </div>
+      <pre id="expOut">—</pre>
+      <p style="font-size:12px;color:rgba(231,236,255,.75); margin:10px 0 0;">
+        Admin API mounts the Docker socket. Use for local training only.
+      </p>
+    </div>
+  </div>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

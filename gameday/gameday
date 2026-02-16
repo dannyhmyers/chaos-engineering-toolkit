@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import subprocess
+import sys
+import time
+from pathlib import Path
+import json
+
+try:
+    import yaml
+except Exception:
+    yaml = None
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT_DIR = ROOT / "gameday" / "runs"
+
+def run(cmd: list[str], check: bool = True, cwd: Path | None = None) -> subprocess.CompletedProcess:
+    print("+", " ".join(cmd))
+    return subprocess.run(cmd, check=check, cwd=str(cwd) if cwd else None)
+
+def ensure_yaml():
+    if yaml is None:
+        print("Missing dependency: pyyaml. Install with: pip install pyyaml", file=sys.stderr)
+        sys.exit(2)
+
+def load_scenario(path: Path) -> dict:
+    ensure_yaml()
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+def timestamp() -> str:
+    return time.strftime("%Y%m%d-%H%M%S")
+
+def record(run_id: str, data: dict) -> None:
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    (OUT_DIR / f"{run_id}.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+def wait_http(url: str, retries: int = 60, sleep_s: float = 2.0) -> None:
+    for _ in range(retries):
+        p = subprocess.run(["curl","-fsS",url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if p.returncode == 0:
+            return
+        time.sleep(sleep_s)
+    raise SystemExit(f"Service did not become ready: {url}")
+
+def compose_up():
+    run(["bash","-lc","./preflight.sh"], cwd=ROOT)
+    run(["docker","compose","up","-d","--build"], cwd=ROOT)
+    wait_http("http://localhost:8080/healthz")
+
+def compose_down():
+    run(["docker","compose","down","-v"], check=False, cwd=ROOT)
+
+def kind_up(cluster: str = "chaos-lab") -> None:
+    # Requires kind, kubectl, helm installed
+    run(["kind","create","cluster","--name",cluster])
+    # build + load images
+    run(["docker","build","-t","chaos/orders-api:local","./services/orders-api"], cwd=ROOT)
+    run(["docker","build","-t","chaos/inventory-api:local","./services/inventory-api"], cwd=ROOT)
+    run(["kind","load","docker-image","chaos/orders-api:local","--name",cluster])
+    run(["kind","load","docker-image","chaos/inventory-api:local","--name",cluster])
+    # deploy app
+    run(["kubectl","apply","-f","k8s/00-namespace.yaml"], cwd=ROOT)
+    run(["kubectl","apply","-f","k8s/01-orders-api.yaml"], cwd=ROOT)
+    run(["kubectl","apply","-f","k8s/02-inventory-api.yaml"], cwd=ROOT)
+    # install chaos mesh
+    run(["helm","repo","add","chaos-mesh","https://charts.chaos-mesh.org"], check=False)
+    run(["helm","repo","update"])
+    run(["kubectl","create","ns","chaos-mesh"], check=False)
+    run(["helm","install","chaos-mesh","chaos-mesh/chaos-mesh","-n","chaos-mesh","--set","dashboard.create=true","--set","dashboard.service.type=ClusterIP"], check=False)
+    # wait a bit
+    time.sleep(20)
+
+def kind_down(cluster: str = "chaos-lab") -> None:
+    run(["kind","delete","cluster","--name",cluster], check=False)
+
+def run_scenario_compose(scn: dict, log: dict):
+    steps = scn.get("steps", [])
+    for s in steps:
+        typ = s.get("type")
+        if typ == "chaosctl":
+            exp = s["experiment"]
+            args = s.get("args", {})
+            cmd = ["./chaosctl","run",exp]
+            for k,v in args.items():
+                cmd += [f"--{k}", str(v)]
+            run(cmd, check=False, cwd=ROOT)
+        elif typ == "sleep":
+            time.sleep(float(s.get("seconds",1)))
+        elif typ == "shell":
+            run(["bash","-lc", s["cmd"]], check=False, cwd=ROOT)
+        else:
+            raise SystemExit(f"Unknown step type: {typ}")
+        log.setdefault("executed", []).append(s)
+
+def run_scenario_kind(scn: dict, log: dict):
+    steps = scn.get("steps", [])
+    for s in steps:
+        typ = s.get("type")
+        if typ == "kubectl_apply":
+            run(["kubectl","apply","-f", s["file"]], cwd=ROOT)
+        elif typ == "kubectl_delete":
+            run(["kubectl","delete","-f", s["file"]], check=False, cwd=ROOT)
+        elif typ == "sleep":
+            time.sleep(float(s.get("seconds",1)))
+        else:
+            raise SystemExit(f"Unknown step type: {typ}")
+        log.setdefault("executed", []).append(s)
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    rp = sub.add_parser("run")
+    rp.add_argument("--mode", choices=["compose","kind"], required=True)
+    rp.add_argument("--scenario", required=True)
+
+    args = ap.parse_args()
+    scenario_path = Path(args.scenario)
+    scn = load_scenario(scenario_path)
+
+    run_id = f"{args.mode}-{timestamp()}"
+    log = {"run_id": run_id, "mode": args.mode, "scenario": str(scenario_path), "started": time.time()}
+
+    try:
+        if args.mode == "compose":
+            compose_up()
+            run_scenario_compose(scn, log)
+        else:
+            kind_up()
+            run_scenario_kind(scn, log)
+    finally:
+        if args.mode == "compose":
+            compose_down()
+        else:
+            kind_down()
+        log["ended"] = time.time()
+        record(run_id, log)
+
+    print(f"Run complete. Log: gameday/runs/{run_id}.json")
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())

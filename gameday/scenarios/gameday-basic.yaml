@@ -1,0 +1,21 @@
+# Compose-mode game day scenario (v3.1)
+steps:
+  - type: chaosctl
+    experiment: cpu_saturation
+    args: { duration: 30, workers: 2 }
+
+  - type: chaosctl
+    experiment: dependency_latency
+    args: { duration: 45, toxic_ms: 300, jitter_ms: 50 }
+
+  - type: chaosctl
+    experiment: db_latency
+    args: { duration: 45, toxic_ms: 250, jitter_ms: 50 }
+
+  - type: chaosctl
+    experiment: db_reset_peer
+    args: { duration: 30 }
+
+  - type: chaosctl
+    experiment: app_fault_injection
+    args: { duration: 30, mode: error_20pct }

@@ -1,0 +1,22 @@
+# kind + Chaos Mesh game day scenario
+steps:
+  - type: kubectl_apply
+    file: k8s/chaos-mesh/10-stress-cpu.yaml
+  - type: sleep
+    seconds: 70
+  - type: kubectl_delete
+    file: k8s/chaos-mesh/10-stress-cpu.yaml
+
+  - type: kubectl_apply
+    file: k8s/chaos-mesh/12-network-latency.yaml
+  - type: sleep
+    seconds: 100
+  - type: kubectl_delete
+    file: k8s/chaos-mesh/12-network-latency.yaml
+
+  - type: kubectl_apply
+    file: k8s/chaos-mesh/14-pod-kill-inventory.yaml
+  - type: sleep
+    seconds: 80
+  - type: kubectl_delete
+    file: k8s/chaos-mesh/14-pod-kill-inventory.yaml

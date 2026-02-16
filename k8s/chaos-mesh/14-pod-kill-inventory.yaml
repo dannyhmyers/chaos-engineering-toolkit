@@ -1,0 +1,13 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: kill-inventory
+  namespace: chaos-lab
+spec:
+  action: pod-kill
+  mode: one
+  selector:
+    namespaces: [chaos-lab]
+    labelSelectors:
+      app: inventory-api
+  duration: "60s"

@@ -1,0 +1,17 @@
+# Example game day runbook expressed as a declarative spec
+steps:
+  - experiment: cpu_saturation
+    args:
+      duration: 60
+      workers: 2
+
+  - experiment: dependency_latency
+    args:
+      duration: 60
+      toxic_ms: 300
+      jitter_ms: 50
+
+  - experiment: app_fault_injection
+    args:
+      duration: 60
+      mode: error_20pct

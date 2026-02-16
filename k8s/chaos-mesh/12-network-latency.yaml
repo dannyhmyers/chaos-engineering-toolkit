@@ -1,0 +1,17 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: orders-network-latency
+  namespace: chaos-lab
+spec:
+  action: delay
+  mode: one
+  selector:
+    namespaces: [chaos-lab]
+    labelSelectors:
+      app: orders-api
+  delay:
+    latency: "200ms"
+    jitter: "50ms"
+    correlation: "25"
+  duration: "90s"

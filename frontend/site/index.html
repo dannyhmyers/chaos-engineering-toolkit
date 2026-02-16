@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Chaos Lab – Frontend</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 24px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .card { border: 1px solid #ddd; border-radius: 12px; padding: 16px; }
+    .ok { color: #0a7; font-weight: 600; }
+    .bad { color: #c00; font-weight: 600; }
+    button { padding: 10px 14px; border-radius: 10px; border: 1px solid #ddd; cursor: pointer; margin-right: 8px; margin-bottom: 8px; }
+    code { background: #f6f6f6; padding: 2px 6px; border-radius: 6px; }
+    .small { color: #666; font-size: 0.9em; }
+    pre { white-space: pre-wrap; word-break: break-word; background: #fafafa; padding: 12px; border-radius: 10px; border: 1px solid #eee; }
+  </style>
+</head>
+<body>
+  <h1>Chaos Lab – Frontend</h1>
+  <p class="small">This UI calls <code>/api</code> (proxied to Orders API). Use it to <b>see user impact</b> while running chaos experiments.</p>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Status</h2>
+      <div id="statusLine">Loading...</div>
+      <p class="small">Updates every 2 seconds.</p>
+      <pre id="statusJson"></pre>
+    </div>
+
+    <div class="card">
+      <h2>Actions</h2>
+      <button id="btnCreate">Create Order</button>
+      <button id="btnInventory">Fetch Inventory</button>
+      <button id="btnFault20">Inject 20% Errors (60s)</button>
+      <button id="btnFaultOff">Disable Faults</button>
+      <pre id="actionOut"></pre>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

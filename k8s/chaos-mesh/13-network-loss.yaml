@@ -1,0 +1,16 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: orders-packet-loss
+  namespace: chaos-lab
+spec:
+  action: loss
+  mode: one
+  selector:
+    namespaces: [chaos-lab]
+    labelSelectors:
+      app: orders-api
+  loss:
+    loss: "20"
+    correlation: "25"
+  duration: "90s"

@@ -1,0 +1,69 @@
+groups:
+- name: slo-orders
+  rules:
+  # Success ratio for POST /orders
+  - record: job:orders_success_ratio:5m
+    expr: |
+      sum(rate(http_requests_total{route="/orders",method="POST",status=~"2.."}[5m]))
+      /
+      sum(rate(http_requests_total{route="/orders",method="POST"}[5m]))
+
+  - record: job:orders_error_ratio:5m
+    expr: 1 - job:orders_success_ratio:5m
+
+  # Fast burn: error ratio > 2% over 5m
+  - alert: OrdersSLOFastBurn
+    expr: job:orders_error_ratio:5m > 0.02
+    for: 2m
+    labels: { severity: page }
+    annotations:
+      summary: "Orders SLO fast burn (errors)"
+      description: "POST /orders error ratio > 2% over 5m."
+
+  # Slow burn: error ratio > 0.5% over 30m
+  - alert: OrdersSLOSlowBurn
+    expr: |
+      (
+        1 -
+        (
+          sum(rate(http_requests_total{route="/orders",method="POST",status=~"2.."}[30m]))
+          /
+          sum(rate(http_requests_total{route="/orders",method="POST"}[30m]))
+        )
+      ) > 0.005
+    for: 15m
+    labels: { severity: ticket }
+    annotations:
+      summary: "Orders SLO slow burn (errors)"
+      description: "POST /orders error ratio > 0.5% over 30m."
+
+  # Latency p95 > 300ms
+  - alert: OrdersLatencyP95High
+    expr: |
+      histogram_quantile(
+        0.95,
+        sum(rate(http_request_duration_seconds_bucket{route="/orders",method="POST"}[5m])) by (le)
+      ) > 0.3
+    for: 5m
+    labels: { severity: ticket }
+    annotations:
+      summary: "Orders p95 latency high"
+      description: "p95 for POST /orders > 300ms for 5m."
+
+- name: health
+  rules:
+  - alert: OrdersApiDown
+    expr: up{job="orders-api"} == 0
+    for: 30s
+    labels: { severity: page }
+    annotations:
+      summary: "Orders API down"
+      description: "Prometheus cannot scrape Orders API."
+
+  - alert: InventoryApiDown
+    expr: up{job="inventory-api"} == 0
+    for: 30s
+    labels: { severity: page }
+    annotations:
+      summary: "Inventory API down"
+      description: "Prometheus cannot scrape Inventory API."

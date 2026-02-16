@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>NovaTrade — Fictional Trading App</title>
+  <style>
+    :root { --bg:#0b1020; --card:#121a33; --muted:#9fb0ff; --txt:#e7ecff; --good:#25d49a; --bad:#ff5b7a; --warn:#f7c948; }
+    body{ margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif; background:linear-gradient(180deg,#070b16,#0b1020); color:var(--txt); }
+    header{ padding:18px 22px; border-bottom:1px solid rgba(255,255,255,.06); display:flex; align-items:center; justify-content:space-between;}
+    header h1{ margin:0; font-size:18px; letter-spacing:.3px;}
+    header .right{ display:flex; gap:10px; align-items:center;}
+    a{ color:var(--muted); text-decoration:none; }
+    .pill{ padding:6px 10px; border:1px solid rgba(255,255,255,.12); border-radius:999px; font-size:12px; color:var(--muted); }
+    main{ padding:18px 22px; max-width:1200px; margin:0 auto;}
+    .grid{ display:grid; grid-template-columns: 1.1fr .9fr; gap:16px;}
+    .row{ display:grid; grid-template-columns: repeat(3,1fr); gap:12px; margin-bottom:16px;}
+    .card{ background:rgba(18,26,51,.9); border:1px solid rgba(255,255,255,.08); border-radius:16px; padding:14px; box-shadow: 0 10px 30px rgba(0,0,0,.25);}
+    .card h2{ margin:0 0 10px 0; font-size:13px; color:var(--muted); font-weight:600; }
+    .metric{ font-size:22px; font-weight:700; }
+    .sub{ font-size:12px; color:rgba(231,236,255,.75); }
+    table{ width:100%; border-collapse:collapse; font-size:12px; }
+    th,td{ padding:10px 8px; border-bottom:1px solid rgba(255,255,255,.08); text-align:left; }
+    th{ color:var(--muted); font-weight:600; }
+    .btn{ background:#1c2750; border:1px solid rgba(255,255,255,.12); color:var(--txt); padding:10px 12px; border-radius:12px; cursor:pointer; font-weight:600;}
+    .btn:hover{ filter:brightness(1.08); }
+    .btn.good{ background:rgba(37,212,154,.12); border-color:rgba(37,212,154,.35); }
+    .btn.bad{ background:rgba(255,91,122,.12); border-color:rgba(255,91,122,.35); }
+    .form{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    input,select{ background:#0c1430; border:1px solid rgba(255,255,255,.14); color:var(--txt); padding:10px 10px; border-radius:12px; outline:none;}
+    .ok{ color:var(--good); font-weight:700;}
+    .down{ color:var(--bad); font-weight:700;}
+    .warn{ color:var(--warn); font-weight:700;}
+    pre{ white-space:pre-wrap; background:#0c1430; border:1px solid rgba(255,255,255,.12); padding:10px; border-radius:12px; font-size:12px; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>NovaTrade <span class="pill">fictional trading app</span></h1>
+  <div class="right">
+    <span class="pill">Trading UI</span>
+    <a class="pill" href="http://localhost:3000" target="_blank">Grafana</a>
+    <a class="pill" href="http://localhost:8090" target="_blank">Admin Console</a>
+  </div>
+</header>
+
+<main>
+  <div class="row">
+    <div class="card">
+      <h2>Platform Health</h2>
+      <div class="metric" id="healthMetric">—</div>
+      <div class="sub" id="healthSub">Checking…</div>
+    </div>
+    <div class="card">
+      <h2>Client Latency (last call)</h2>
+      <div class="metric" id="latMetric">—</div>
+      <div class="sub">Derived from browser timing (demo)</div>
+    </div>
+    <div class="card">
+      <h2>Database Status</h2>
+      <div class="metric" id="dbMetric">—</div>
+      <div class="sub" id="dbSub">—</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div>
+      <div class="card" style="margin-bottom:16px;">
+        <h2>Market Watch</h2>
+        <table>
+          <thead><tr><th>Symbol</th><th>Price</th><th>Change</th><th>Updated</th></tr></thead>
+          <tbody id="pricesBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Trade Blotter (last 10)</h2>
+        <table>
+          <thead><tr><th>Time</th><th>Order ID</th><th>Symbol</th><th>Side</th><th>Qty</th><th>Status</th></tr></thead>
+          <tbody id="blotterBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div>
+      <div class="card" style="margin-bottom:16px;">
+        <h2>Order Ticket</h2>
+        <div class="form">
+          <select id="sym">
+            <option>EURUSD</option><option>GBPUSD</option><option>USDJPY</option><option>UST10Y</option><option>SPX</option>
+          </select>
+          <select id="side"><option>BUY</option><option>SELL</option></select>
+          <input id="qty" type="number" min="1" value="1" />
+          <select id="type"><option>MARKET</option><option>LIMIT</option></select>
+          <input id="limit" type="number" step="0.0001" placeholder="Limit price (if LIMIT)" />
+          <button class="btn good" id="submitBtn">Submit Order</button>
+          <button class="btn" id="refreshBtn">Refresh</button>
+        </div>
+        <div class="sub" style="margin-top:10px;">API: <span id="apiStatus">—</span></div>
+        <pre id="lastResp">No activity yet.</pre>
+      </div>
+
+      <div class="card">
+        <h2>Demo Instructions</h2>
+        <ul style="margin:0; padding-left:18px; color:rgba(231,236,255,.85); font-size:12px;">
+          <li>Submit orders repeatedly.</li>
+          <li>From Admin Console, run experiments (CPU, inventory latency, DB kill).</li>
+          <li>Watch the UI: slowdowns, errors, and DB-down status become obvious.</li>
+          <li>Correlate in Grafana dashboards.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

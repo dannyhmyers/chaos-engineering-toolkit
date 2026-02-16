@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""chaosctl — Chaos-as-Code runner (portable)
+
+Commands:
+  ./chaosctl list
+  ./chaosctl run <experiment> [--key value ...]
+  ./chaosctl apply <spec.yaml>
+  ./chaosctl stop
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+EXPERIMENTS_DIR = ROOT / "chaos" / "experiments"
+SPECRUNNER = ROOT / "chaos" / "spec_runner.py"
+STATE_DIR = ROOT / ".chaos_state"
+PID_FILE = STATE_DIR / "pid"
+
+def docker_compose(*args: str, check: bool = True) -> None:
+    subprocess.run(["docker", "compose", *args], check=check)
+
+def ensure_state_dir() -> None:
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+
+def list_experiments() -> None:
+    exps = sorted(p.stem for p in EXPERIMENTS_DIR.glob("*.sh") if p.name != "_common.sh")
+    if not exps:
+        print("No experiments found.")
+        return
+    print("Available experiments:")
+    for e in exps:
+        print(f" - {e}")
+
+def stop_running() -> None:
+    ensure_state_dir()
+
+    if PID_FILE.exists():
+        try:
+            pid = int(PID_FILE.read_text().strip())
+        except Exception:
+            pid = None
+
+        if pid:
+            try:
+                os.kill(pid, 0)
+                print(f"Stopping experiment (pid={pid})...")
+                os.kill(pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            except PermissionError:
+                pass
+        try:
+            PID_FILE.unlink()
+        except Exception:
+            pass
+
+    print("Cleaning up netem/stress in orders-api...")
+    docker_compose("exec", "-T", "orders-api", "sh", "-lc",
+                   "pkill -f stress-ng || true; tc qdisc del dev eth0 root 2>/dev/null || true",
+                   check=False)
+
+    print("Cleaning up toxiproxy toxics...")
+    docker_compose("exec", "-T", "postgres-proxy", "/toxiproxy-cli", "toxic", "delete", "postgres", "--toxicName", "latency", check=False)
+    docker_compose("exec", "-T", "postgres-proxy", "/toxiproxy-cli", "toxic", "delete", "postgres", "--toxicName", "reset-peer", check=False)
+    docker_compose("exec", "-T", "inventory-proxy", "/toxiproxy-cli", "toxic", "delete", "inventory", "--toxicName", "latency", check=False)
+    docker_compose("exec", "-T", "inventory-proxy", "/toxiproxy-cli", "toxic", "delete", "inventory", "--toxicName", "reset-peer", check=False)
+
+    print("Done.")
+
+def parse_kv(rest: list[str]) -> dict[str, str]:
+    kv: dict[str, str] = {}
+    i = 0
+    while i < len(rest):
+        token = rest[i]
+        if not token.startswith("--"):
+            raise SystemExit(f"Unexpected argument: {token}")
+        key = token[2:]
+        if i + 1 >= len(rest):
+            raise SystemExit(f"Missing value for {token}")
+        kv[key] = rest[i + 1]
+        i += 2
+    return kv
+
+def run_experiment(exp: str, kv: dict[str, str]) -> int:
+    ensure_state_dir()
+    script = EXPERIMENTS_DIR / f"{exp}.sh"
+    if not script.exists():
+        print(f"Unknown experiment: {exp}", file=sys.stderr)
+        list_experiments()
+        return 2
+
+    stop_running()
+
+    env = os.environ.copy()
+    for k, v in kv.items():
+        env[k.upper()] = v
+
+    print(f"Running experiment: {exp}")
+    print("(Tip: ./chaosctl stop to end early)")
+    print()
+
+    p = subprocess.Popen(["bash", str(script)], env=env)
+    PID_FILE.write_text(str(p.pid))
+    try:
+        return p.wait()
+    finally:
+        try:
+            PID_FILE.unlink()
+        except Exception:
+            pass
+
+def apply_spec(spec_path: str) -> int:
+    spec = Path(spec_path)
+    if not spec.exists():
+        print(f"Spec not found: {spec_path}", file=sys.stderr)
+        return 2
+
+    try:
+        import yaml  # noqa: F401
+    except Exception:
+        print("Missing dependency: pyyaml. Install with: pip install pyyaml", file=sys.stderr)
+        return 2
+
+    print(f"Applying spec: {spec}")
+    p = subprocess.run([sys.executable, str(SPECRUNNER), str(spec)], cwd=str(ROOT))
+    return p.returncode
+
+def main() -> int:
+    ap = argparse.ArgumentParser(prog="chaosctl")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("list")
+    sp_run = sub.add_parser("run")
+    sp_run.add_argument("experiment")
+    sp_run.add_argument("rest", nargs=argparse.REMAINDER)
+
+    sp_apply = sub.add_parser("apply")
+    sp_apply.add_argument("spec")
+
+    sub.add_parser("stop")
+
+    args = ap.parse_args()
+
+    if args.cmd == "list":
+        list_experiments(); return 0
+    if args.cmd == "stop":
+        stop_running(); return 0
+    if args.cmd == "apply":
+        return apply_spec(args.spec)
+    if args.cmd == "run":
+        kv = parse_kv(args.rest)
+        return run_experiment(args.experiment, kv)
+
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())

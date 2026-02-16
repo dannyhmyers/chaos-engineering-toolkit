@@ -1,0 +1,16 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: StressChaos
+metadata:
+  name: orders-cpu-stress
+  namespace: chaos-lab
+spec:
+  mode: one
+  selector:
+    namespaces: [chaos-lab]
+    labelSelectors:
+      app: orders-api
+  stressors:
+    cpu:
+      workers: 2
+      load: 95
+  duration: "60s"
