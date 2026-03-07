@@ -1,4 +1,5 @@
-name: chaos-lab-v3-1-0
+name: chaos-lab-v3-2-5
+
 services:
   orders-api:
     build: ./services/orders-api
@@ -7,7 +8,6 @@ services:
       - "8080:8080"
     environment:
       - PORT=8080
-      - INVENTORY_URL=http://toxiproxy:8474  # for control plane discovery in docs
       - INVENTORY_BASE=http://inventory-proxy:8081
       - DB_HOST=postgres-proxy
       - DB_PORT=5432
@@ -23,14 +23,22 @@ services:
       - OTEL_METRICS_EXPORTER=none
       - OTEL_LOGS_EXPORTER=none
     volumes:
-      - faults-data-v3-1-0:/data
+      - faults-data-v3-2-5:/data
     cap_add:
       - NET_ADMIN
     depends_on:
-      - inventory-proxy
-      - postgres-proxy
-      - toxiproxy-init
-      - prometheus
+      inventory-api:
+        condition: service_started
+      inventory-proxy:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      postgres-proxy:
+        condition: service_started
+      toxiproxy-init:
+        condition: service_completed_successfully
+      prometheus:
+        condition: service_started
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/healthz"]
       interval: 10s
@@ -56,17 +64,16 @@ services:
       timeout: 2s
       retries: 10
 
-  # Dependency chaos: Orders API calls inventory *through* this proxy
   inventory-proxy:
     image: ghcr.io/shopify/toxiproxy:2.9.0
     container_name: inventory-proxy
     ports:
-      - "8474:8474"   # toxiproxy API
-      - "8082:8081"   # proxy listens on 8081 inside network, mapped to 8082 on host
+      - "8474:8474"
+      - "8082:8081"
     depends_on:
-      - inventory-api
+      inventory-api:
+        condition: service_started
 
-  # Database (for realistic state + failure modes)
   postgres:
     image: postgres:16-alpine
     container_name: postgres
@@ -75,73 +82,72 @@ services:
       - POSTGRES_USER=orders
       - POSTGRES_PASSWORD=orders
     ports:
-      - "5433:5432"   # optional for local debugging (psql -> localhost:5433)
+      - "5433:5432"
     volumes:
-      - postgres-data-v3-1-0:/var/lib/postgresql/data
+      - postgres-data-v3-2-5:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U orders -d orders"]
       interval: 10s
       timeout: 3s
       retries: 20
 
-  # Toxiproxy proxy for Postgres
   postgres-proxy:
     image: ghcr.io/shopify/toxiproxy:2.9.0
     container_name: postgres-proxy
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
     ports:
       - "8475:8474"
       - "5432:5432"
 
-  # Creates proxies on startup (inventory + postgres) using toxiproxy HTTP API
   toxiproxy-init:
     image: curlimages/curl:8.10.1
     container_name: toxiproxy-init
     depends_on:
-      - inventory-proxy
-      - inventory-api
-      - postgres-proxy
-      - postgres
-    entrypoint: [ "/bin/sh", "-lc" ]
+      inventory-api:
+        condition: service_started
+      inventory-proxy:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      postgres-proxy:
+        condition: service_started
+    restart: "no"
+    entrypoint: ["/bin/sh", "-lc"]
     command: >
-      echo "Waiting for toxiproxy APIs..." &&
+      set -e;
+      echo "Waiting for toxiproxy APIs...";
       for i in $(seq 1 60); do
-        curl -fsS http://inventory-proxy:8474/version >/dev/null 2>&1 && break || sleep 1;
-      done &&
+        curl -fsS http://inventory-proxy:8474/version >/dev/null 2>&1 && break;
+        sleep 1;
+      done;
       for i in $(seq 1 60); do
-        curl -fsS http://postgres-proxy:8474/version >/dev/null 2>&1 && break || sleep 1;
-      done &&
-      echo "Creating inventory proxy..." &&
-      curl -fsS -X POST http://inventory-proxy:8474/proxies -H "Content-Type: application/json" -d '{"name":"inventory","listen":"0.0.0.0:8081","upstream":"inventory-api:8081"}' >/dev/null || true &&
-      echo "Creating postgres proxy..." &&
-      curl -fsS -X POST http://postgres-proxy:8474/proxies -H "Content-Type: application/json" -d '{"name":"postgres","listen":"0.0.0.0:5432","upstream":"postgres:5432"}' >/dev/null || true &&
+        curl -fsS http://postgres-proxy:8474/version >/dev/null 2>&1 && break;
+        sleep 1;
+      done;
+      echo "Creating inventory proxy...";
+      curl -fsS -X POST http://inventory-proxy:8474/proxies \
+        -H "Content-Type: application/json" \
+        -d '{"name":"inventory","listen":"0.0.0.0:8081","upstream":"inventory-api:8081"}' >/dev/null;
+      echo "Creating postgres proxy...";
+      curl -fsS -X POST http://postgres-proxy:8474/proxies \
+        -H "Content-Type: application/json" \
+        -d '{"name":"postgres","listen":"0.0.0.0:5432","upstream":"postgres:5432"}' >/dev/null;
       echo "toxiproxy-init complete."
 
-  # Basic front-end web app to exhibit user-visible impact
-  frontend:
-    image: nginx:alpine
-    container_name: chaos-frontend
-    depends_on:
-      - orders-api
-    ports:
-      - "8085:80"
-    volumes:
-      - ./frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
-      - ./frontend/site:/usr/share/nginx/html:ro
-  # Trading UI (fictional trading app) — user-visible impact surface
   trading-ui:
     image: nginx:alpine
     container_name: chaos-trading-ui
     depends_on:
-      - orders-api
+      orders-api:
+        condition: service_started
     ports:
       - "8086:80"
     volumes:
       - ./frontend/trading-ui/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./frontend/trading-ui/site:/usr/share/nginx/html:ro
 
-  # Admin API (controls stack and experiments) — local-only
   admin-api:
     build: ./services/admin-api
     container_name: admin-api
@@ -153,19 +159,18 @@ services:
     ports:
       - "8095:8095"
 
-  # Admin Console UI (web-based operations)
   admin-ui:
     image: nginx:alpine
     container_name: chaos-admin-ui
     depends_on:
-      - admin-api
+      admin-api:
+        condition: service_started
     ports:
       - "8090:80"
     volumes:
       - ./frontend/admin-ui/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./frontend/admin-ui/site:/usr/share/nginx/html:ro
 
-  # Prometheus/Grafana
   prometheus:
     image: prom/prometheus:v2.55.0
     container_name: prometheus
@@ -194,7 +199,8 @@ services:
     image: grafana/k6:0.53.0
     container_name: loadgen
     depends_on:
-      - orders-api
+      orders-api:
+        condition: service_started
     volumes:
       - ./loadgen/script.js:/script.js:ro
     command: ["run", "/script.js"]
@@ -202,7 +208,6 @@ services:
       - BASE_URL=http://orders-api:8080
       - RPS=6
 
-  # ---------- Optional logs (profile: logs) ----------
   loki:
     image: grafana/loki:3.2.1
     container_name: loki
@@ -223,9 +228,9 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
     command: ["-config.file=/etc/promtail/config.yml"]
     depends_on:
-      - loki
+      loki:
+        condition: service_started
 
-  # ---------- Optional tracing (profile: tracing) ----------
   tempo:
     image: grafana/tempo:2.6.1
     container_name: tempo
@@ -246,8 +251,9 @@ services:
       - ./observability/otel/otel-collector.yml:/etc/otelcol/config.yml:ro
     command: ["--config=/etc/otelcol/config.yml"]
     depends_on:
-      - tempo
+      tempo:
+        condition: service_started
 
 volumes:
-  faults-data-v3-1-0:
-  postgres-data-v3-1-0:
+  faults-data-v3-2-5:
+  postgres-data-v3-2-5:
