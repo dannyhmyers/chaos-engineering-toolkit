@@ -134,41 +134,41 @@ services:
     volumes:
       - ./frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./frontend/site:/usr/share/nginx/html:ro
-# Trading UI (fictional trading app) — user-visible impact surface
-trading-ui:
-  image: nginx:alpine
-  container_name: chaos-trading-ui
-  depends_on:
-    - orders-api
-  ports:
-    - "8086:80"
-  volumes:
-    - ./frontend/trading-ui/nginx.conf:/etc/nginx/conf.d/default.conf:ro
-    - ./frontend/trading-ui/site:/usr/share/nginx/html:ro
+  # Trading UI (fictional trading app) — user-visible impact surface
+  trading-ui:
+    image: nginx:alpine
+    container_name: chaos-trading-ui
+    depends_on:
+      - orders-api
+    ports:
+      - "8086:80"
+    volumes:
+      - ./frontend/trading-ui/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./frontend/trading-ui/site:/usr/share/nginx/html:ro
 
-# Admin API (controls stack and experiments) — local-only
-admin-api:
-  build: ./services/admin-api
-  container_name: admin-api
-  environment:
-    - REPO_PATH=/repo
-  volumes:
-    - /var/run/docker.sock:/var/run/docker.sock
-    - ./:/repo
-  ports:
-    - "8095:8095"
+  # Admin API (controls stack and experiments) — local-only
+  admin-api:
+    build: ./services/admin-api
+    container_name: admin-api
+    environment:
+      - REPO_PATH=/repo
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./:/repo
+    ports:
+      - "8095:8095"
 
-# Admin Console UI (web-based operations)
-admin-ui:
-  image: nginx:alpine
-  container_name: chaos-admin-ui
-  depends_on:
-    - admin-api
-  ports:
-    - "8090:80"
-  volumes:
-    - ./frontend/admin-ui/nginx.conf:/etc/nginx/conf.d/default.conf:ro
-    - ./frontend/admin-ui/site:/usr/share/nginx/html:ro
+  # Admin Console UI (web-based operations)
+  admin-ui:
+    image: nginx:alpine
+    container_name: chaos-admin-ui
+    depends_on:
+      - admin-api
+    ports:
+      - "8090:80"
+    volumes:
+      - ./frontend/admin-ui/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./frontend/admin-ui/site:/usr/share/nginx/html:ro
 
   # Prometheus/Grafana
   prometheus:
